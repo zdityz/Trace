@@ -8,6 +8,8 @@ Trace is a Visual Studio Code extension that records a Python program's real exe
 
 ## What you can do
 
+- **Start with one click:** use the play icon in the Python editor toolbar, or run Trace from the Command Palette.
+- **Resize your workspace:** drag the dividers to adjust Code, Visualizations, Runtime State, and Console independently. Trace remembers your layout and provides a reset control.
 - **Replay a run:** move forward or backward, play, pause, and jump through recorded execution events.
 - **Follow the source:** the selected execution line is highlighted in the original editor.
 - **Inspect runtime state:** examine variables, values, and function scopes at each recorded step.
@@ -48,15 +50,16 @@ To install a locally built VSIX instead:
 1. Open the Extensions view in VS Code.
 2. Open the **…** menu.
 3. Select **Install from VSIX…**.
-4. Choose the `trace-1.0.2.vsix` file.
+4. Choose the `trace-1.1.0.vsix` file.
 
 ## Use Trace
 
 1. Open a Python project in VS Code and trust the workspace.
 2. Open and save a `.py` file.
-3. Open the Command Palette (`Cmd/Ctrl + Shift + P`).
-4. Run **Trace: Run Current Python File**.
-5. Explore the execution timeline, current variables, history table, visualizations, and console in the Trace panel beside the editor. The highlighted line is the next line to execute; its runtime snapshot is captured immediately before it runs.
+3. Click the Trace play icon in the editor toolbar. You can also open the Command Palette (`Cmd/Ctrl + Shift + P`) and run **Trace: Run Current Python File**.
+4. Explore the execution timeline, current variables, history table, visualizations, and console in the Trace panel beside the editor. The highlighted line is the next line to execute; its runtime snapshot is captured immediately before it runs.
+
+Drag the dividers between Code and the right-side panels, between Visualizations and Runtime State, or above Console to resize those areas. Trace remembers the layout across runs. Use the reset-layout control in the Trace header to restore the default proportions. Focus a divider and use the arrow keys for keyboard resizing.
 
 To compare output against a known result, run **Trace: Run with Test Case**. Enter standard input and expected standard output when prompted. Use the two-character sequence `\n` in a prompt to represent a line break. Only standard output is compared; standard error is shown separately.
 
@@ -70,9 +73,10 @@ Search for **Trace** in VS Code Settings, or add these values to your `settings.
 |---|---:|---|
 | `trace.pythonPath` | Auto | Optional machine-specific interpreter override. By default, Trace uses the Microsoft Python extension's selected interpreter. |
 | `trace.executionTimeoutMs` | `15000` | Maximum run time in milliseconds (1,000–120,000). |
-| `trace.maxEvents` | `5000` | Maximum execution events recorded per run (100–50,000). |
+| `trace.maxEvents` | `20000` | Maximum execution events recorded per run (100–50,000). When the limit is reached, Trace stops the program and keeps the history recorded so far, so later output is not produced. |
+| `trace.promptForInput` | `auto` | When to ask for standard input before a run: `auto` (only if the file appears to read input), `always`, or `never`. |
 
-Trace starts Python directly in the target file's directory, preserving ordinary relative-import behavior. It captures up to 1,000,000 characters each for standard output and standard error. Each trace has a 16 MiB JSON size budget; object changes are stored as compact deltas, and recording stops with the available history saved when the budget is reached. Runs also stop when the event-count or execution-time limit is reached; Trace preserves the latest recoverable partial history instead of continuing without recording. When standard output is truncated, output comparison is skipped to avoid reporting a false pass. Up to 25 recent trace files are retained; files older than 30 days are removed when a new run starts.
+Trace starts Python directly in the target file's directory, preserving ordinary relative-import behavior. It captures standard output and standard error, each up to 1,000,000 characters or 1 MB of JSON-encoded text, whichever comes first (output containing many newlines or quotes reaches the byte limit sooner). Each trace has a 16 MiB JSON size budget; object changes are stored as compact deltas, and recording stops with the available history saved when the budget is reached. Runs also stop when the event-count or execution-time limit is reached; Trace preserves the latest recoverable partial history instead of continuing without recording. When standard output is truncated, output comparison is skipped to avoid reporting a false pass. Up to 25 recent trace files are retained; files older than 30 days are removed when a new run starts.
 
 ## Security and privacy
 
@@ -100,7 +104,7 @@ npm install -g @vscode/vsce
 npm run package:vsix
 ```
 
-The generated VSIX can be installed using **Install from VSIX…**. Automated tests cover the Python tracer and the JavaScript history, output-comparison, structure-recognition, visualization-cache, trace-retention, styling, and process-tree modules.
+The generated VSIX can be installed using **Install from VSIX…**. Automated tests cover the Python tracer and the JavaScript history, output-comparison, structure-recognition, visualization-cache, trace-retention, styling, process-tree, and resizable-layout modules.
 
 ## Acknowledgements
 
@@ -120,4 +124,4 @@ I built **Trace** with the goal of helping developers and students understand ho
 
 **Connect with me:**
 - [GitHub](https://github.com/zdityz)
-- [LinkedIn](www.linkedin.com/in/zdityz)
+- [LinkedIn](https://www.linkedin.com/in/zdityz)

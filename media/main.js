@@ -15,16 +15,23 @@
   const HISTORY_ROW_HEIGHT = 36;
   let structureSvgCounter = 0;
 
-  const previousState = vscode.getState();
-  if (previousState && Number.isInteger(previousState.cursor)) {
+  const previousState = vscode.getState() || {};
+  let layoutState = window.TraceLayoutModel
+    ? window.TraceLayoutModel.normalizeLayout(previousState.layout)
+    : { sourcePaneWidth: 48, sourcePaneHeight: 38, visualizationPaneHeight: 55, consoleHeight: 132 };
+  if (Number.isInteger(previousState.cursor)) {
     currentIndex = previousState.cursor;
   }
+  let activeSplitter = null;
 
   window.addEventListener('message', (event) => {
     const message = event.data;
     if (!message || message.type !== 'loadTrace') return;
     trace = message.trace;
     testResult = message.testResult || null;
+    if (message.layout && window.TraceLayoutModel) {
+      layoutState = window.TraceLayoutModel.normalizeLayout(message.layout);
+    }
     if (visualizationCache) visualizationCache.reset();
     historyModel = window.TraceHistory.buildHistoryModel(trace.events);
     sourceLines = String(message.source || '').replace(/\r\n/g, '\n').split('\n');
@@ -57,6 +64,12 @@
     }
 
     const action = target.closest('[data-action]')?.getAttribute('data-action');
+    if (action === 'reset-layout') {
+      layoutState = window.TraceLayoutModel ? window.TraceLayoutModel.resetLayout() : layoutState;
+      applyLayout();
+      persistLayout();
+      return;
+    }
     if (action === 'previous') step(-1);
     if (action === 'next') step(1);
     if (action === 'play') togglePlay();
@@ -93,6 +106,11 @@
   });
 
   document.addEventListener('keydown', (event) => {
+    const splitter = event.target instanceof Element ? event.target.closest('[data-splitter]') : null;
+    if (splitter) {
+      handleSplitterKeydown(event, splitter.getAttribute('data-splitter'));
+      return;
+    }
     if (!trace || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
     if (event.key === 'ArrowLeft') step(-1);
     if (event.key === 'ArrowRight') step(1);
@@ -102,26 +120,56 @@
     }
   });
 
+  document.addEventListener('pointerdown', (event) => {
+    const target = event.target instanceof Element ? event.target.closest('[data-splitter]') : null;
+    if (!target || event.button !== 0) return;
+    activeSplitter = {
+      element: target,
+      type: target.getAttribute('data-splitter'),
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      initialConsoleHeight: document.querySelector('.output-panel')?.getBoundingClientRect().height || layoutState.consoleHeight,
+    };
+    target.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+  });
+
+  document.addEventListener('pointermove', (event) => {
+    if (!activeSplitter || activeSplitter.pointerId !== event.pointerId) return;
+    resizeFromPointer(event, activeSplitter.type);
+  });
+
+  const finishResize = (event) => {
+    if (!activeSplitter || (event.pointerId !== undefined && activeSplitter.pointerId !== event.pointerId)) return;
+    try { activeSplitter.element.releasePointerCapture?.(activeSplitter.pointerId); } catch { /* pointer may already be released */ }
+    activeSplitter = null;
+    persistLayout();
+  };
+  document.addEventListener('pointerup', finishResize);
+  document.addEventListener('pointercancel', finishResize);
+
   function renderShell() {
     const scriptName = (trace.metadata.script || 'Python program').split(/[\\/]/).pop();
     app.className = 'app';
     app.innerHTML = `
       <header class="topbar">
         <div class="brand"><span class="brand-mark">T</span><div><strong>Trace</strong><span class="subtitle">Python execution visualizer</span></div></div>
-        <div class="run-meta"><span class="file-pill">${escapeHtml(scriptName)}</span><span id="run-status" class="status-pill">Completed</span></div>
+        <div class="run-meta"><button type="button" class="layout-reset" data-action="reset-layout" title="Reset panel sizes" aria-label="Reset panel sizes">↺</button><span class="file-pill">${escapeHtml(scriptName)}</span><span id="run-status" class="status-pill">Completed</span></div>
       </header>
       <main class="workspace">
         <section class="panel source-panel">
           <div class="panel-heading"><div><span class="eyebrow">SOURCE</span><h2>Code</h2></div><span id="event-kind" class="event-kind">—</span></div>
           <div id="source-code" class="source-code" aria-label="Python source code"></div>
         </section>
+        <div class="splitter splitter-source" data-splitter="source" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize Code and right panels" aria-valuemin="28" aria-valuemax="68" aria-valuenow="48"></div>
         <section class="right-column">
           <section class="panel visualization-panel">
             <div class="panel-heading"><div><span class="eyebrow">VISUALIZATION</span><h2>Data Structures</h2></div><span id="structure-count" class="muted-label">0 structures</span></div>
             <div id="arrays" class="arrays empty-state">Recognized lists, linked lists, trees, and graphs will appear here.</div>
           </section>
+          <div class="splitter splitter-visualization" data-splitter="visualization" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize Visualizations and Runtime State" aria-valuemin="25" aria-valuemax="72" aria-valuenow="48"></div>
           <section class="panel variables-panel">
-            <div class="panel-heading"><div><span class="eyebrow">RUNTIME STATE</span><h2>Runtime State</h2><p class="state-timing-note">Snapshot taken before the highlighted line executes.</p></div><span id="scope-count" class="muted-label">0 scopes</span></div>
+            <div class="panel-heading"><div><span class="eyebrow">RUNTIME STATE</span><h2>Runtime State</h2></div><span id="scope-count" class="muted-label">0 scopes</span></div>
             <div class="state-tabs" role="tablist" aria-label="Runtime state views">
               <button type="button" class="state-tab active" data-state-tab="current" role="tab" aria-selected="true">Current State</button>
               <button type="button" class="state-tab" data-state-tab="history" role="tab" aria-selected="false">History Table</button>
@@ -129,7 +177,6 @@
             </div>
             <div id="variables" class="variables empty-state">No variables in this execution state.</div>
             <div id="history-view" class="history-view hidden" role="tabpanel">
-              <div class="history-note">Each row is a recorded execution event. Select a row to jump to that step. Highlighted cells show values that changed or first appeared.</div>
               <div id="history-scroll" class="history-scroll" tabindex="0" aria-label="Runtime variable history table">
                 <table class="history-table" aria-label="Variable values across execution steps"><thead id="history-head"></thead><tbody id="history-body"></tbody></table>
               </div>
@@ -141,6 +188,7 @@
           </section>
         </section>
       </main>
+      <div class="splitter splitter-console" data-splitter="console" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize Console" aria-valuemin="80" aria-valuemax="320" aria-valuenow="132"></div>
       <section class="panel output-panel">
         <div class="panel-heading output-heading"><div><span class="eyebrow">PROGRAM OUTPUT</span><h2>Console</h2></div><span id="duration" class="muted-label"></span></div>
         <section id="test-result" class="test-result hidden" aria-live="polite">
@@ -169,6 +217,8 @@
       </footer>
     `;
 
+    applyLayout();
+    attachSplitterLabels();
     renderSource();
     renderHistoryHeader();
     renderHistoryRows();
@@ -187,6 +237,7 @@
       historyResizeObserver.observe(document.querySelector('.variables-panel'));
     }
     window.addEventListener('resize', () => {
+      attachSplitterLabels();
       if (historyViewActive) renderHistoryRows();
     }, { passive: true });
     const output = document.getElementById('output');
@@ -229,6 +280,91 @@
     const slider = document.getElementById('timeline');
     slider.max = String(Math.max(0, trace.events.length - 1));
     document.getElementById('step-label').textContent = `Step ${trace.events.length ? 1 : 0} / ${trace.events.length}`;
+  }
+
+  function persistState() {
+    vscode.setState({ cursor: currentIndex, layout: { ...layoutState } });
+  }
+
+  function persistLayout() {
+    persistState();
+    vscode.postMessage({ type: 'layoutChanged', layout: { ...layoutState } });
+  }
+
+  function applyLayout() {
+    app.style.setProperty('--source-pane-width', `${layoutState.sourcePaneWidth}%`);
+    app.style.setProperty('--source-pane-height', `${layoutState.sourcePaneHeight}%`);
+    app.style.setProperty('--visualization-pane-height', `${layoutState.visualizationPaneHeight}%`);
+    app.style.setProperty('--console-height', `${layoutState.consoleHeight}px`);
+    attachSplitterLabels();
+    requestAnimationFrame(() => {
+      if (historyViewActive) renderHistoryRows();
+    });
+  }
+
+  function attachSplitterLabels() {
+    const values = {
+      source: window.matchMedia('(max-width: 620px)').matches ? layoutState.sourcePaneHeight : layoutState.sourcePaneWidth,
+      visualization: layoutState.visualizationPaneHeight,
+      console: layoutState.consoleHeight,
+    };
+    document.querySelectorAll('[data-splitter]').forEach((handle) => {
+      const type = handle.getAttribute('data-splitter');
+      if (Object.prototype.hasOwnProperty.call(values, type)) {
+        handle.setAttribute('aria-valuenow', String(Math.round(values[type])));
+      }
+      if (type === 'source') {
+        handle.setAttribute('aria-orientation', window.matchMedia('(max-width: 620px)').matches ? 'horizontal' : 'vertical');
+      }
+    });
+  }
+
+  function resizeFromPointer(event, type) {
+    const model = window.TraceLayoutModel;
+    if (!model) return;
+    if (type === 'source') {
+      const workspace = document.querySelector('.workspace');
+      if (!workspace) return;
+      const rect = workspace.getBoundingClientRect();
+      if (window.matchMedia('(max-width: 620px)').matches) {
+        if (rect.height > 0) layoutState = model.setPaneSize(layoutState, 'sourcePaneHeight', ((event.clientY - rect.top) / rect.height) * 100);
+      } else if (rect.width > 0) {
+        layoutState = model.setPaneSize(layoutState, 'sourcePaneWidth', ((event.clientX - rect.left) / rect.width) * 100);
+      }
+    } else if (type === 'visualization') {
+      const rightColumn = document.querySelector('.right-column');
+      if (!rightColumn) return;
+      const rect = rightColumn.getBoundingClientRect();
+      if (rect.height > 0) layoutState = model.setPaneSize(layoutState, 'visualizationPaneHeight', ((event.clientY - rect.top) / rect.height) * 100);
+    } else if (type === 'console') {
+      const startY = activeSplitter?.startY ?? event.clientY;
+      const initialHeight = activeSplitter?.initialConsoleHeight ?? layoutState.consoleHeight;
+      const consoleHeight = initialHeight - (event.clientY - startY);
+      layoutState = model.setPaneSize(layoutState, 'consoleHeight', consoleHeight);
+    }
+    applyLayout();
+  }
+
+  function handleSplitterKeydown(event, type) {
+    const directions = {
+      source: window.matchMedia('(max-width: 620px)').matches
+        ? { ArrowUp: -1, ArrowDown: 1 }
+        : { ArrowLeft: -1, ArrowRight: 1 },
+      visualization: { ArrowUp: -1, ArrowDown: 1 },
+      console: { ArrowUp: 1, ArrowDown: -1 },
+    };
+    const direction = directions[type]?.[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    const model = window.TraceLayoutModel;
+    if (!model) return;
+    const pane = type === 'source'
+      ? (window.matchMedia('(max-width: 620px)').matches ? 'sourcePaneHeight' : 'sourcePaneWidth')
+      : type === 'visualization' ? 'visualizationPaneHeight' : 'consoleHeight';
+    const step = pane === 'consoleHeight' ? 16 : 2;
+    layoutState = model.adjustPane(layoutState, pane, direction, step);
+    applyLayout();
+    persistLayout();
   }
 
   function renderTestResult() {
@@ -609,7 +745,7 @@
     renderVariables(state);
     renderVisualizations();
     syncHistorySelection(true);
-    vscode.setState({ cursor: currentIndex });
+    persistState();
     if (line > 0) vscode.postMessage({ type: 'cursorChanged', line });
     if (preservePlayback && wasPlaying && button) button.textContent = 'Ⅱ Pause';
   }

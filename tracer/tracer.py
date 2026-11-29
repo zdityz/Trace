@@ -1162,11 +1162,7 @@ def main() -> int:
         write_checkpoint() 
         for stream in (sys.stdout, sys.stderr):
             try:
-                stream.reconfigure(
-                    encoding="utf-8",
-                    errors="replace",
-                    newline="\n",
-                )
+                stream.reconfigure(encoding="utf-8", errors="replace", newline="\n")
             except (AttributeError, OSError, ValueError):
                 pass
         sys.argv = [str(script_path)]

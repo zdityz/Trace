@@ -477,13 +477,16 @@ function openTracePanel(
 
   const messageSubscription = panel.webview.onDidReceiveMessage((message: unknown) => {
     if (!message || typeof message !== 'object') return;
-    const payload = message as { type?: string; line?: number };
-    if (payload.type === 'ready') {
+    const payload = message as { type?: string; line?: number; layout?: Record<string, number> };
+    if (payload.type === 'layoutChanged' && payload.layout && typeof payload.layout === 'object') {
+      void context.globalState.update('trace.layout', payload.layout);
+    } else if (payload.type === 'ready') {
       void panel.webview.postMessage({
         type: 'loadTrace',
         trace,
         source,
         testResult: testResult ?? null,
+        layout: context.globalState.get('trace.layout') ?? null,
       });
     } else if (payload.type === 'cursorChanged' && Number.isInteger(payload.line)) {
       const line = payload.line as number;
@@ -514,6 +517,7 @@ function getWebviewHtml(context: vscode.ExtensionContext, webview: vscode.Webvie
   const traceStateUri = webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'trace-state.js'));
   const structureModelUri = webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'structure-model.js'));
   const visualizationCacheUri = webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'visualization-cache.js'));
+  const layoutModelUri = webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'layout-model.js'));
   const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'main.js'));
   const csp = [
     "default-src 'none'",
@@ -536,6 +540,7 @@ function getWebviewHtml(context: vscode.ExtensionContext, webview: vscode.Webvie
   <script nonce="${nonce}" src="${historyModelUri}"></script>
   <script nonce="${nonce}" src="${structureModelUri}"></script>
   <script nonce="${nonce}" src="${visualizationCacheUri}"></script>
+  <script nonce="${nonce}" src="${layoutModelUri}"></script>
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
 </html>`;

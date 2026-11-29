@@ -2,7 +2,7 @@
   "name": "trace",
   "displayName": "Trace",
   "description": "Trace Python program execution in VS Code. Step through runtime state, inspect variables, visualize data structures, and investigate errors.",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "publisher": "zdityz",
   "license": "SEE LICENSE IN LICENSE",
   "engines": {
@@ -33,7 +33,7 @@
     "test:python": "node scripts/run-python-tests.cjs",
     "test:history": "node --test media/history-model.test.cjs",
     "test:output": "node --test media/output-comparison.test.cjs",
-    "test": "npm run test:python && npm run test:trace-state && npm run test:history && npm run test:output && npm run test:structures && npm run test:visualization && npm run test:structure-style && npm run test:retention && npm run test:process-tree && npm run test:python-interpreter && npm run test:process-state && npm run test:input-detection",
+    "test": "npm run test:python && npm run test:trace-state && npm run test:history && npm run test:output && npm run test:structures && npm run test:visualization && npm run test:structure-style && npm run test:retention && npm run test:process-tree && npm run test:python-interpreter && npm run test:process-state && npm run test:input-detection && npm run test:layout",
     "test:trace-state": "node --test media/trace-state.test.cjs",
     "test:structures": "node --test media/structure-model.test.cjs",
     "test:visualization": "node --test media/visualization-cache.test.cjs",
@@ -44,14 +44,16 @@
     "test:python-interpreter": "node --test media/python-interpreter.test.cjs",
     "check:metadata": "node scripts/check-metadata.cjs",
     "test:process-state": "node --test media/trace-process-state.test.cjs",
-    "test:input-detection": "node --test media/input-detection.test.cjs"
+    "test:input-detection": "node --test media/input-detection.test.cjs",
+    "test:layout": "node --test media/layout-model.test.cjs"
   },
   "contributes": {
     "commands": [
       {
         "command": "trace.runCurrentFile",
         "title": "Trace: Run Current Python File",
-        "category": "Trace"
+        "category": "Trace",
+        "icon": "$(play)"
       },
       {
         "command": "trace.runWithTestCase",
