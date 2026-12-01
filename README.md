@@ -43,14 +43,14 @@ Recognition is intentionally conservative. Slot-only node classes, general trees
 
 ## Install
 
-Once Trace is published, search for **Trace** in the Visual Studio Code Extensions view and select **Install**.
+Install Trace from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=zdityz.trace-python-visualizer), or search for **Trace: Code Execution Visualizer** in the VS Code Extensions view and select **Install**.
 
 To install a locally built VSIX instead:
 
 1. Open the Extensions view in VS Code.
 2. Open the **…** menu.
 3. Select **Install from VSIX…**.
-4. Choose the `trace-1.1.1.vsix` file.
+4. Choose the `trace-python-visualizer-1.1.3.vsix` file.
 
 ## Use Trace
 
