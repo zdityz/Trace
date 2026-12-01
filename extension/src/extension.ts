@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 const traceProcessState = require(path.join(__dirname, '..', 'media', 'trace-process-state.cjs')) as {
@@ -84,14 +84,67 @@ type OutputTestCase = {
 // the latest partial trace after SIGTERM. A forced kill remains as a fallback.
 const PROCESS_TERMINATION_GRACE_MS = 5000;
 
+// Tracks the most recently opened Trace panel. The editor-title Play button
+// reopens the saved result when that panel has been closed, but continues to
+// create a fresh execution while the previous Trace panel is still open.
+let lastTracePanel: vscode.WebviewPanel | undefined;
+
 export function activate(context: vscode.ExtensionContext): void {
   const runCommand = vscode.commands.registerCommand('trace.runCurrentFile', async () => {
+    await runOrReopenCurrentFile(context);
+  });
+  const runFreshCommand = vscode.commands.registerCommand('trace.runFreshCurrentFile', async () => {
     await runCurrentFile(context, false);
   });
   const runWithTestCaseCommand = vscode.commands.registerCommand('trace.runWithTestCase', async () => {
     await runCurrentFile(context, true);
   });
-  context.subscriptions.push(runCommand, runWithTestCaseCommand);
+  const reopenCommand = vscode.commands.registerCommand('trace.reopenLastTrace', async () => {
+    await reopenLastTrace(context);
+  });
+  context.subscriptions.push(runCommand, runFreshCommand, runWithTestCaseCommand, reopenCommand);
+}
+
+/**
+ * Toolbar behaviour: open the previous trace when its panel was closed and
+ * the active Python file is the same one that produced it. Otherwise run the
+ * active file as a new execution. This keeps the Play button useful for both
+ * reopening and normal execution without requiring the Command Palette.
+ */
+async function runOrReopenCurrentFile(context: vscode.ExtensionContext): Promise<void> {
+  const editor = vscode.window.activeTextEditor;
+  const lastTracePath = context.workspaceState.get<string>('trace.lastTracePath');
+
+  if (!editor) {
+    if (lastTracePath) {
+      await reopenLastTrace(context);
+    } else {
+      void vscode.window.showInformationMessage('Open a Python file before starting a new Trace execution.');
+    }
+    return;
+  }
+
+  if (lastTracePath && !lastTracePanel && editor.document.languageId === 'python' && !editor.document.isDirty) {
+    try {
+      const raw = await fs.readFile(lastTracePath, 'utf8');
+      const previous = JSON.parse(raw) as TraceDocument;
+      const previousScript = previous.metadata?.script;
+      const previousSourceHash = context.workspaceState.get<string>('trace.lastTraceSourceHash');
+      const currentSourceHash = createHash('sha256').update(editor.document.getText(), 'utf8').digest('hex');
+      const sourceStillMatches = !previousSourceHash || previousSourceHash === currentSourceHash;
+      if (
+        previousScript
+        && path.resolve(previousScript) === path.resolve(editor.document.uri.fsPath)
+        && sourceStillMatches
+      ) {
+        if (await reopenLastTrace(context)) return;
+      }
+    } catch {
+      // A missing or invalid previous trace should not block a fresh run.
+    }
+  }
+
+  await runCurrentFile(context, false);
 }
 
 async function runCurrentFile(context: vscode.ExtensionContext, withTestCase: boolean): Promise<void> {
@@ -104,7 +157,10 @@ async function runCurrentFile(context: vscode.ExtensionContext, withTestCase: bo
 
   const editor = vscode.window.activeTextEditor;
   if (!editor) {
-    void vscode.window.showInformationMessage('Open a Python file before running Trace.');
+    // A Trace webview can have focus while VS Code reports no active text
+    // editor. In that case, make the previous result available again rather
+    // than returning without opening anything.
+    await reopenLastTrace(context);
     return;
   }
 
@@ -236,6 +292,13 @@ async function runCurrentFile(context: vscode.ExtensionContext, withTestCase: bo
         actual: trace.stdout ?? '',
       };
     }
+    // Save the trace path so the user can reopen this exact execution after
+    // closing its webview, without rerunning the Python program.
+    await context.workspaceState.update('trace.lastTracePath', tracePath);
+    await context.workspaceState.update(
+      'trace.lastTraceSourceHash',
+      createHash('sha256').update(source, 'utf8').digest('hex')
+    );
     openTracePanel(context, document, editor, trace, source, outputTestResult);
 
     if (trace.metadata.program_error) {
@@ -260,6 +323,38 @@ async function runCurrentFile(context: vscode.ExtensionContext, withTestCase: bo
     }
     const message = error instanceof Error ? error.message : String(error);
     void vscode.window.showErrorMessage(`Trace: ${message}`);
+  }
+}
+
+/** Reopen the most recently recorded execution without running Python again. */
+async function reopenLastTrace(context: vscode.ExtensionContext): Promise<boolean> {
+  const tracePath = context.workspaceState.get<string>('trace.lastTracePath');
+  if (!tracePath) {
+    void vscode.window.showInformationMessage('Trace has no saved execution to reopen yet.');
+    return false;
+  }
+
+  try {
+    const raw = await fs.readFile(tracePath, 'utf8');
+    const trace = JSON.parse(raw) as TraceDocument;
+    validateTrace(trace);
+    const scriptPath = trace.metadata.script;
+    if (!scriptPath || !path.isAbsolute(scriptPath)) {
+      throw new Error('The saved trace does not contain a valid Python file path.');
+    }
+
+    const source = await fs.readFile(scriptPath, 'utf8');
+    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(scriptPath));
+    const editor = await vscode.window.showTextDocument(document, {
+      viewColumn: vscode.ViewColumn.One,
+      preserveFocus: true,
+    });
+    openTracePanel(context, document, editor, trace, source);
+    return true;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    void vscode.window.showErrorMessage(`Trace could not reopen the last execution: ${message}`);
+    return false;
   }
 }
 
@@ -474,6 +569,7 @@ function openTracePanel(
       localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'media')],
     }
   );
+  lastTracePanel = panel;
 
   const messageSubscription = panel.webview.onDidReceiveMessage((message: unknown) => {
     if (!message || typeof message !== 'object') return;
@@ -501,6 +597,7 @@ function openTracePanel(
   });
 
   panel.onDidDispose(() => {
+    if (lastTracePanel === panel) lastTracePanel = undefined;
     messageSubscription.dispose();
     if (!document.isClosed) editor.setDecorations(lineDecoration, []);
     lineDecoration.dispose();

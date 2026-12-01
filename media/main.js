@@ -178,7 +178,7 @@
             <div id="variables" class="variables empty-state">No variables in this execution state.</div>
             <div id="history-view" class="history-view hidden" role="tabpanel">
               <div id="history-scroll" class="history-scroll" tabindex="0" aria-label="Runtime variable history table">
-                <table class="history-table" aria-label="Variable values across execution steps"><thead id="history-head"></thead><tbody id="history-body"></tbody></table>
+                <table class="history-table" aria-label="Variable values across execution steps"><colgroup id="history-cols"></colgroup><thead id="history-head"></thead><tbody id="history-body"></tbody></table>
               </div>
               <div class="history-range" aria-live="polite">
                 <span id="history-range-label"><strong>0</strong> steps</span>
@@ -304,7 +304,7 @@
 
   function attachSplitterLabels() {
     const values = {
-      source: window.matchMedia('(max-width: 620px)').matches ? layoutState.sourcePaneHeight : layoutState.sourcePaneWidth,
+      source: window.matchMedia('(max-width: 900px)').matches ? layoutState.sourcePaneHeight : layoutState.sourcePaneWidth,
       visualization: layoutState.visualizationPaneHeight,
       console: layoutState.consoleHeight,
     };
@@ -314,7 +314,7 @@
         handle.setAttribute('aria-valuenow', String(Math.round(values[type])));
       }
       if (type === 'source') {
-        handle.setAttribute('aria-orientation', window.matchMedia('(max-width: 620px)').matches ? 'horizontal' : 'vertical');
+        handle.setAttribute('aria-orientation', window.matchMedia('(max-width: 900px)').matches ? 'horizontal' : 'vertical');
       }
     });
   }
@@ -326,7 +326,7 @@
       const workspace = document.querySelector('.workspace');
       if (!workspace) return;
       const rect = workspace.getBoundingClientRect();
-      if (window.matchMedia('(max-width: 620px)').matches) {
+      if (window.matchMedia('(max-width: 900px)').matches) {
         if (rect.height > 0) layoutState = model.setPaneSize(layoutState, 'sourcePaneHeight', ((event.clientY - rect.top) / rect.height) * 100);
       } else if (rect.width > 0) {
         layoutState = model.setPaneSize(layoutState, 'sourcePaneWidth', ((event.clientX - rect.left) / rect.width) * 100);
@@ -347,7 +347,7 @@
 
   function handleSplitterKeydown(event, type) {
     const directions = {
-      source: window.matchMedia('(max-width: 620px)').matches
+      source: window.matchMedia('(max-width: 900px)').matches
         ? { ArrowUp: -1, ArrowDown: 1 }
         : { ArrowLeft: -1, ArrowRight: 1 },
       visualization: { ArrowUp: -1, ArrowDown: 1 },
@@ -359,7 +359,7 @@
     const model = window.TraceLayoutModel;
     if (!model) return;
     const pane = type === 'source'
-      ? (window.matchMedia('(max-width: 620px)').matches ? 'sourcePaneHeight' : 'sourcePaneWidth')
+      ? (window.matchMedia('(max-width: 900px)').matches ? 'sourcePaneHeight' : 'sourcePaneWidth')
       : type === 'visualization' ? 'visualizationPaneHeight' : 'consoleHeight';
     const step = pane === 'consoleHeight' ? 16 : 2;
     layoutState = model.adjustPane(layoutState, pane, direction, step);
@@ -509,8 +509,17 @@
   function renderHistoryHeader() {
     const head = document.getElementById('history-head');
     const meta = document.getElementById('history-meta');
-    if (!head || !meta) return;
+    const colgroup = document.getElementById('history-cols');
+    if (!head || !meta || !colgroup) return;
     head.replaceChildren();
+    colgroup.replaceChildren();
+    // Stable widths prevent the virtualized row window from changing the
+    // table's total width as users scroll vertically or horizontally.
+    [56, 56, 132, ...historyModel.columns.map(() => 176)].forEach((width) => {
+      const col = document.createElement('col');
+      col.style.width = `${width}px`;
+      colgroup.append(col);
+    });
     const row = document.createElement('tr');
     const fixedHeaders = [
       ['Step', 'Execution step'],
@@ -540,6 +549,7 @@
     const body = document.getElementById('history-body');
     if (!scroll || !body) return;
     const preservedScrollTop = scroll.scrollTop;
+    const preservedScrollLeft = scroll.scrollLeft;
     body.replaceChildren();
 
     const rows = historyModel.rows;
@@ -641,9 +651,13 @@
 
     // Replacing table rows may reset the native scroll position. Restore it
     // after the new virtual window is in place so the viewport stays anchored.
-    if (Math.abs(scroll.scrollTop - preservedScrollTop) > 1) {
+    if (
+      Math.abs(scroll.scrollTop - preservedScrollTop) > 1
+      || Math.abs(scroll.scrollLeft - preservedScrollLeft) > 1
+    ) {
       historyScrollRestoreInProgress = true;
       scroll.scrollTop = preservedScrollTop;
+      scroll.scrollLeft = preservedScrollLeft;
       requestAnimationFrame(() => { historyScrollRestoreInProgress = false; });
     }
   }

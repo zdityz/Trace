@@ -18,7 +18,19 @@ body {
 }
 button, input { font: inherit; }
 button { color: inherit; }
-.app { height: 100vh; min-height: 0; max-height: 100vh; display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 12px; overflow: hidden; }
+/* Explicit rows keep the workspace, Console splitter, Console, and timeline
+   in defined tracks while the workspace fills the available editor height. */
+.app {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) 8px minmax(80px, var(--console-height, 132px)) auto;
+  gap: 12px;
+  padding: 14px 16px 12px;
+  overflow: hidden;
+}
 .loading { padding: 28px; color: var(--muted); }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; }
 .brand { display: flex; align-items: center; gap: 10px; }
@@ -30,7 +42,7 @@ button { color: inherit; }
 .status-pill { color: var(--vscode-testing-iconPassed, #4caf79); border-color: color-mix(in srgb, var(--vscode-testing-iconPassed, #4caf79) 40%, transparent); }
 .status-pill.warning { color: var(--vscode-editorWarning-foreground); }
 .status-pill.error { color: var(--vscode-errorForeground); }
-.workspace { display: grid; grid-template-columns: minmax(220px, min(var(--source-pane-width, 48%), calc(100% - 268px))) 8px minmax(260px, 1fr); gap: 0; flex: 1 1 0; min-height: 0; overflow: hidden; }
+.workspace { grid-row: 2; display: grid; grid-template-columns: minmax(220px, min(var(--source-pane-width, 48%), calc(100% - 268px))) 8px minmax(260px, 1fr); gap: 0; min-height: 0; overflow: hidden; }
 .right-column { display: grid; grid-template-rows: minmax(120px, var(--visualization-pane-height, 48%)) 8px minmax(120px, 1fr); gap: 0; min-height: 0; min-width: 0; overflow: hidden; }
 /* Give the history table more room without hiding the array visualizer. */
 .right-column.history-active { grid-template-rows: minmax(120px, var(--visualization-pane-height, 48%)) 8px minmax(120px, 1fr); }
@@ -65,13 +77,13 @@ button { color: inherit; }
 .variable-row { display: grid; grid-template-columns: minmax(80px, .7fr) minmax(0, 1.3fr); gap: 8px; padding: 5px 2px; border-bottom: 1px solid color-mix(in srgb, var(--panel-border) 55%, transparent); font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; }
 .variable-name { color: var(--vscode-symbolIcon-variableForeground, var(--vscode-textLink-foreground)); overflow: hidden; text-overflow: ellipsis; }
 .variable-value { color: var(--vscode-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.output-panel { display: flex; flex-direction: column; flex: 0 0 var(--console-height, 132px); height: var(--console-height, 132px); min-height: 80px; }
+.output-panel { grid-row: 4; display: flex; flex-direction: column; min-height: 80px; min-width: 0; }
 .output-heading { min-height: 45px; }
 .output-heading h2 { font-size: 12px; }
 .output-content { flex: 1 1 0; min-height: 0; max-height: none; overflow: auto; margin: 0; padding: 9px 13px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--vscode-terminal-foreground, var(--vscode-foreground)); font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; line-height: 1.5; }
 .exception { margin: 0 12px 10px; padding: 8px 10px; border-left: 3px solid var(--vscode-errorForeground); background: var(--vscode-inputValidation-errorBackground); color: var(--vscode-errorForeground); font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; white-space: pre-wrap; }
 .hidden { display: none; }
-.timeline-panel { display: grid; grid-template-columns: auto minmax(120px, 1fr) auto; align-items: center; gap: 16px; padding: 8px 2px 0; }
+.timeline-panel { grid-row: 5; display: grid; grid-template-columns: auto minmax(120px, 1fr) auto; align-items: center; gap: 16px; padding: 8px 2px 0; }
 .transport { display: flex; align-items: center; gap: 5px; }
 .icon-button, .play-button { border: 1px solid var(--panel-border); border-radius: 6px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); padding: 5px 8px; cursor: pointer; min-height: 29px; }
 .icon-button:hover, .play-button:hover { background: var(--vscode-button-secondaryHoverBackground); }
@@ -89,7 +101,7 @@ button:disabled { opacity: .45; cursor: default; }
 .splitter:hover::after, .splitter:focus-visible::after, .splitter:active::after { background: var(--vscode-focusBorder, var(--accent)); opacity: .65; }
 .splitter-source { grid-column: 2; grid-row: 1; cursor: col-resize; }
 .splitter-visualization { grid-column: 1; grid-row: 2; cursor: row-resize; }
-.splitter-console { flex: 0 0 8px; cursor: row-resize; }
+.splitter-console { grid-row: 3; min-height: 8px; cursor: row-resize; }
 .layout-reset { display: grid; place-items: center; width: 25px; height: 25px; padding: 0; border: 1px solid var(--panel-border); border-radius: 6px; color: var(--muted); background: transparent; font-size: 17px; line-height: 1; cursor: pointer; }
 .layout-reset:hover { color: var(--vscode-foreground); background: var(--vscode-toolbar-hoverBackground); }
 @media (max-width: 620px) {
@@ -99,7 +111,8 @@ button:disabled { opacity: .45; cursor: default; }
 
 @media (max-width: 620px) {
   .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(160px, var(--source-pane-height, 38%)) 8px minmax(220px, 1fr); }
-  .source-panel { min-height: 160px; }
+  .source-panel { grid-column: 1; grid-row: 1; min-height: 160px; }
+  .right-column { grid-column: 1; grid-row: 3; }
   .right-column { grid-template-rows: minmax(120px, var(--visualization-pane-height, 48%)) 8px minmax(120px, 1fr); }
   .right-column.history-active { grid-template-rows: minmax(120px, var(--visualization-pane-height, 48%)) 8px minmax(120px, 1fr); }
   .timeline-panel { grid-template-columns: 1fr; gap: 7px; }
@@ -219,7 +232,6 @@ button:disabled { opacity: .45; cursor: default; }
   background: var(--vscode-scrollbarSlider-hoverBackground, rgba(127, 127, 127, .55));
 }
 @media (max-width: 900px) {
-  .workspace { grid-template-columns: minmax(240px, 1fr) minmax(240px, 1fr); }
   .array-card { padding: 10px; }
   .array-cells { grid-template-columns: repeat(auto-fill, minmax(min(100%, 68px), 1fr)); gap: 6px; }
 }
@@ -476,11 +488,13 @@ button:disabled { opacity: .45; cursor: default; }
   max-width: 100%;
   min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: auto;
   overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
   scrollbar-gutter: stable;
   overflow-anchor: none;
-  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .history-table {
@@ -488,6 +502,7 @@ button:disabled { opacity: .45; cursor: default; }
   min-width: 100%;
   max-width: none;
   margin: 0;
+  table-layout: fixed;
 }
 .history-table th,
 .history-table td {
@@ -963,4 +978,32 @@ button:disabled { opacity: .45; cursor: default; }
   stroke-opacity: 1 !important;
   stroke-width: 3px !important;
   vector-effect: non-scaling-stroke;
+}
+
+
+/* 1.1.2: adapt the complete Trace workspace to VS Code editor groups and split-screen widths.
+   At medium widths the source panel becomes a full-width upper row, with the two
+   runtime panels below it. Keep the source divider horizontal at the same breakpoint. */
+@media (max-width: 900px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(160px, var(--source-pane-height, 38%)) 8px minmax(220px, 1fr);
+  }
+  .source-panel { grid-column: 1; grid-row: 1; min-height: 0; }
+  .splitter-source { grid-column: 1; grid-row: 2; cursor: row-resize; }
+  .right-column { grid-column: 1; grid-row: 3; min-height: 0; }
+  .right-column,
+  .right-column.history-active {
+    grid-template-rows: minmax(100px, var(--visualization-pane-height, 48%)) 8px minmax(100px, 1fr);
+  }
+}
+
+@media (max-width: 620px) {
+  .app { gap: 8px; padding: 9px 10px 8px; }
+  .topbar { gap: 8px; }
+  .brand .subtitle { display: none; }
+  .panel-heading { gap: 7px; padding: 8px 9px; }
+  .timeline-panel { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+  .transport { justify-content: center; }
+  .keyboard-hint { display: none; }
 }

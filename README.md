@@ -50,14 +50,15 @@ To install a locally built VSIX instead:
 1. Open the Extensions view in VS Code.
 2. Open the **…** menu.
 3. Select **Install from VSIX…**.
-4. Choose the `trace-1.1.0.vsix` file.
+4. Choose the `trace-1.1.1.vsix` file.
 
 ## Use Trace
 
 1. Open a Python project in VS Code and trust the workspace.
 2. Open and save a `.py` file.
-3. Click the Trace play icon in the editor toolbar. You can also open the Command Palette (`Cmd/Ctrl + Shift + P`) and run **Trace: Run Current Python File**.
-4. Explore the execution timeline, current variables, history table, visualizations, and console in the Trace panel beside the editor. The highlighted line is the next line to execute; its runtime snapshot is captured immediately before it runs.
+3. Click the Trace play icon in the editor toolbar. You can also open the Command Palette (`Cmd/Ctrl + Shift + P`) and run **Trace: Run or Reopen Current Python File**.
+4. After closing a Trace panel, use **Trace: Reopen Last Trace** from the Command Palette to open the most recent recorded execution again without rerunning the program.
+5. Explore the execution timeline, current variables, history table, visualizations, and console in the Trace panel beside the editor. The highlighted line is the next line to execute; its runtime snapshot is captured immediately before it runs.
 
 Drag the dividers between Code and the right-side panels, between Visualizations and Runtime State, or above Console to resize those areas. Trace remembers the layout across runs. Use the reset-layout control in the Trace header to restore the default proportions. Focus a divider and use the arrow keys for keyboard resizing.
 
@@ -125,3 +126,7 @@ I built **Trace** with the goal of helping developers and students understand ho
 **Connect with me:**
 - [GitHub](https://github.com/zdityz)
 - [LinkedIn](https://www.linkedin.com/in/zdityz)
+
+## Reopening and rerunning
+
+**Reopening a trace:** After closing a Trace panel, use the editor-title Play button on the same Python file to reopen its last execution. To create a fresh execution even when a saved trace exists, use **Trace: Run Current Python File (New Execution)** from the Command Palette or the editor context menu.
