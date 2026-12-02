@@ -1,4 +1,4 @@
-# Trace — Code Execution Visualizer
+# Trace
 
 **Understand how your Python programs execute, one step at a time.**
 
